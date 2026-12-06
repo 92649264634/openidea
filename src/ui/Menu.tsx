@@ -52,6 +52,8 @@ export type MenuItem =
       /** Keep the end of a long label visible when the menu has to truncate it. */
       preserveLabelEnd?: boolean;
       icon?: IconName | (string & {});
+      /** A colour swatch before the label (a VCS root's colour); the check mark is drawn over it. */
+      swatch?: string;
       shortcut?: string;
       disabled?: boolean;
       checked?: boolean;
@@ -78,6 +80,7 @@ interface Resolved {
   label: string;
   preserveLabelEnd?: boolean;
   icon?: string;
+  swatch?: string;
   shortcut?: string;
   disabled?: boolean;
   checked?: boolean;
@@ -150,6 +153,14 @@ export function resolveMenuItems(items: MenuItem[]): Resolved[] {
 }
 
 const selectable = (r: Resolved | undefined) => !!r && r.kind === "item" && !r.disabled;
+
+/** Black or white, whichever reads better on the fixed `color` of a swatch (not a theme colour). */
+function swatchInk(color: string): string {
+  const n = Number.parseInt(color.replace(/^#/, ""), 16);
+  if (Number.isNaN(n)) return "var(--fg-icon)";
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#000000" : "#ffffff";
+}
 
 function focusMenuItem(item: HTMLButtonElement | null | undefined) {
   if (!item) return;
@@ -459,7 +470,15 @@ export function MenuList({
               )}
               {iconColumn && (
                 <span className={styles.icon} data-menu-icon={!r.checked && r.icon ? "" : undefined}>
-                  {r.checked ? <Icon name="check" size={13} /> : r.icon ? <Icon name={r.icon} size={14} /> : null}
+                  {r.swatch ? (
+                    <span className={styles.swatch} style={{ background: r.swatch }} aria-hidden={true}>
+                      {r.checked && <Icon name="check" size={10} style={{ color: swatchInk(r.swatch) }} />}
+                    </span>
+                  ) : r.checked ? (
+                    <Icon name="check" size={13} />
+                  ) : r.icon ? (
+                    <Icon name={r.icon} size={14} />
+                  ) : null}
                 </span>
               )}
               <span className={clsx(styles.label, split > 0 && styles.splitLabel)} title={r.hint ? undefined : r.label}>

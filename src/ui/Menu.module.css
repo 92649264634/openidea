@@ -64,6 +64,15 @@
   justify-content: center;
   color: var(--fg-icon);
 }
+/* A VCS root's colour; the check mark sits on it when the root is picked. */
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 /* Numeric mnemonics (IDEA Select In): a fixed column left of the icon. */
 .mnemonic {
   width: 10px;
