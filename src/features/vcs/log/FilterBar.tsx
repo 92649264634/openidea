@@ -4,7 +4,7 @@ import { useContextKeys } from "@/platform/context";
 import { isMacHost } from "@/platform/keymap";
 import { Icon, IconButton, SearchField, Spinner, type MenuItem } from "@/ui";
 import clsx from "clsx";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BranchFilterPopup } from "../BranchFilterPopup";
 import { chooseDateRange, chooseMany } from "../dialogs";
 import styles from "../GitLog.module.css";
@@ -29,6 +29,7 @@ import { authorLabel, relTo } from "../model";
 import { branchesByRepo } from "../multiRoot";
 import { LogPathsEditor, chooseLogPaths } from "../PathFilterDialog";
 import { openExternalLog } from "../RevisionBrowser";
+import { rootColor } from "../rootColors";
 import { currentRepo, repoName, useVcs, useVcsKind } from "../store";
 import { useDropdownMenu, useLogRepositories, useReadOnlyLog } from "./logHooks";
 import { fetchLogUsers, knownLogUsers } from "./logUsers";
@@ -270,6 +271,8 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
   const paths = filters.paths?.length ? filters.paths : filters.path ? [filters.path] : [];
   const pathRoots = repositories.length ? repositories : root ? [root] : [];
   const pathLabel = (path: string) => (root ? relTo(root, path) : path) || ".";
+  // IDEA hands its root palette to the roots in the project's order, and shows them in that order.
+  const rootSwatches = useMemo(() => new Map(repositories.map((r, i) => [r, rootColor(i)])), [repositories]);
   const selectedRepositories = filters.repositories?.length ? filters.repositories : repositories;
   const selectPaths = (paths: string[]) => setLogFilters({ path: null, paths, repositories: [] });
   const selectRepositories = (selected: string[]) =>
@@ -289,24 +292,23 @@ export function FilterBar({ fileHistory = false }: { fileHistory?: boolean }) {
     const repositoryItems: MenuItem[] =
       repositories.length > 1
         ? [
-            { kind: "header", label: "Repositories" },
-            ...[...repositories]
-              .sort((a, b) => repoName(a).localeCompare(repoName(b)))
-              .map((repo) => {
-                const name = repoName(repo);
-                const checked = !paths.length && selectedRepositories.includes(repo);
-                return {
-                  label: name,
-                  verbatim: true,
-                  checked,
-                  hint: tx`${modifier}+Click to only see "${name}"`,
-                  run: () => {
-                    const selected = paths.length ? [repo] : toggleRepository(selectedRepositories, repo);
-                    if (selected.length) selectRepositories(selected);
-                  },
-                  runWithModifier: () => selectRepositories([repo]),
-                };
-              }),
+            { kind: "header", label: "Roots" },
+            ...repositories.map((repo) => {
+              const name = repoName(repo);
+              const checked = !paths.length && selectedRepositories.includes(repo);
+              return {
+                label: name,
+                verbatim: true,
+                checked,
+                swatch: rootSwatches.get(repo),
+                hint: tx`${modifier}+Click to only see "${name}"`,
+                run: () => {
+                  const selected = paths.length ? [repo] : toggleRepository(selectedRepositories, repo);
+                  if (selected.length) selectRepositories(selected);
+                },
+                runWithModifier: () => selectRepositories([repo]),
+              };
+            }),
           ]
         : [];
     const pathKey = recentFilterKey("paths", paths);

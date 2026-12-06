@@ -613,7 +613,15 @@ test("the Paths filter replaces the repository filter and can be cleared from ov
   await page.getByRole("menuitem", { name: "Paths", exact: true }).click();
   const acme = page.getByRole("menuitemcheckbox", { name: "acme-api" });
   await expect(acme).toHaveAttribute("aria-checked", "true");
+  const tools = page.getByRole("menuitemcheckbox", { name: "tools" });
+  // IDEA's Roots section: each root carries its palette colour, a picked one a check on it.
+  const swatch = (item: typeof acme) => item.locator('[class*="_swatch_"]');
+  await expect(swatch(acme)).toHaveCSS("background-color", "rgb(255, 98, 133)");
+  await expect(swatch(tools)).toHaveCSS("background-color", "rgb(137, 195, 152)");
+  await expect(swatch(acme).locator("svg")).toHaveCount(1);
+  await expect(swatch(tools).locator("svg")).toHaveCount(1);
   await acme.click();
+  await expect(swatch(acme).locator("svg")).toHaveCount(0);
   await overflow.click();
   await page.getByRole("menuitem", { name: "Paths: tools", exact: true }).click();
   await expect(acme).toHaveAttribute("aria-checked", "false");
