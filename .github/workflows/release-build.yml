@@ -88,10 +88,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - run: pnpm install --frozen-lockfile
-      # Signing is optional: forks and unconfigured repos produce unsigned builds instead of
-      # failing. The secrets go only into the steps that sign (never $GITHUB_ENV), so the other
-      # steps and the actions' post steps never see them. Tauri treats a set-but-empty key as a
-      # key, so the unsigned build is a separate step without the secrets.
+      # Fork: releases are always signed with the fork's own updater key (tauri.conf.json has
+      # its public key and createUpdaterArtifacts), so a missing secret fails here in seconds
+      # instead of after a full build. The secret goes only into the steps that sign (never
+      # $GITHUB_ENV), so the other steps never see it.
       - name: Signing configured
         id: signing
         shell: bash
@@ -99,10 +99,12 @@ jobs:
           UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
         run: |
-          echo "updater=$([ -n "$UPDATER_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [ -z "$UPDATER_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set: add it under Settings › Secrets and variables › Actions (repository or release environment)"
+            exit 1
+          fi
           echo "apple=$([ -n "$APPLE_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Build (signed)
-        if: steps.signing.outputs.updater == 'true'
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -119,16 +121,6 @@ jobs:
           tagName: ${{ env.TAG }}
           args: --target ${{ matrix.target }}
           # The parallel builds would race on one latest.json; `updater-manifest` writes it once.
-          uploadUpdaterJson: false
-      - name: Build (unsigned)
-        if: steps.signing.outputs.updater != 'true'
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          releaseId: ${{ inputs.release_id }}
-          tagName: ${{ env.TAG }}
-          args: --target ${{ matrix.target }}
           uploadUpdaterJson: false
       # tauri-action notarizes the .app but not the DMG around it; notarize and
       # staple the DMG too, then replace the uploaded asset.
