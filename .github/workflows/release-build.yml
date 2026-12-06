@@ -51,6 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Fork: desktop bundles are built for macOS and Windows only.
         include:
           - name: macOS arm64
             os: macos-latest
@@ -58,12 +59,6 @@ jobs:
           - name: macOS x64
             os: macos-latest
             target: x86_64-apple-darwin
-          - name: Linux x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-          - name: Linux arm64
-            os: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
           - name: Windows arm64
             os: windows-11-arm
             target: aarch64-pc-windows-msvc
@@ -82,11 +77,6 @@ jobs:
         with: { targets: "${{ matrix.target }}" }
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { key: "${{ matrix.target }}", cache-on-failure: true }
-      - name: Linux deps
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - run: pnpm install --frozen-lockfile
       # Fork: releases are always signed with the fork's own updater key (tauri.conf.json has
       # its public key and createUpdaterArtifacts), so a missing secret fails here in seconds
@@ -277,19 +267,12 @@ jobs:
               return;
             }
             // Bundle suffix → updater platform keys, as tauri-action names them.
-            // Nightly builds skip RPM because RPM rejects `-` in SemVer prerelease versions.
-            const nightly = tag.includes("-nightly.");
+            // Fork: only macOS and Windows bundles are built (see the build matrix).
             const windows = (arch, msi, nsis) => [
               [msi, [`windows-${arch}`, `windows-${arch}-msi`]],
               [nsis, [`windows-${arch}-nsis`]],
             ];
             const kinds = [
-              [/_aarch64\.AppImage$/, ["linux-aarch64", "linux-aarch64-appimage"]],
-              [/_arm64\.deb$/, ["linux-aarch64-deb"]],
-              ...(nightly ? [] : [[/\.aarch64\.rpm$/, ["linux-aarch64-rpm"]]]),
-              [/_amd64\.AppImage$/, ["linux-x86_64", "linux-x86_64-appimage"]],
-              [/_amd64\.deb$/, ["linux-x86_64-deb"]],
-              ...(nightly ? [] : [[/\.x86_64\.rpm$/, ["linux-x86_64-rpm"]]]),
               [/_aarch64\.app\.tar\.gz$/, ["darwin-aarch64", "darwin-aarch64-app"]],
               [/_x64\.app\.tar\.gz$/, ["darwin-x86_64", "darwin-x86_64-app"]],
               ...windows("aarch64", /_arm64_en-US\.msi$/, /_arm64-setup\.exe$/),
