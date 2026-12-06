@@ -1,7 +1,7 @@
 name: Release
+# Fork: releases are built only when run by hand (Actions › Release › Run workflow on release/local).
+# Pushing a tag never builds here; mirror upstream tags without pushing them.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
