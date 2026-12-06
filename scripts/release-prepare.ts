@@ -4,23 +4,26 @@
  * when wit/ carries a newer plugin API than the released snapshot, copies wit/*.wit
  * over sdk/rust/openidea-plugin/tests/api/released/ (the release workflow refuses a
  * tag whose wit/ and snapshot versions differ). Commit the result as `chore: v<version>`.
+ *
+ * Fork: also accepts a local suffix (`0.1.57-local.1`) and refreshes Cargo.lock without
+ * cargo, so a local release can be prepared on a machine without the Rust toolchain.
  */
-import { spawnSync } from "node:child_process";
 import { copyFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SNAPSHOT = "sdk/rust/openidea-plugin/tests/api/released";
 
-/** `0.1.38` from `0.1.38` or `v0.1.38`; throws for anything else. */
+/** `0.1.38` from `0.1.38`, `v0.1.38` or a local build `0.1.57-local.1`; throws for anything else. */
 export function parseVersion(arg: string | undefined): string {
   const version = arg?.replace(/^v/, "");
-  if (!version || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`expected a version like 0.1.38, got ${arg}`);
+  if (!version || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version))
+    throw new Error(`expected a version like 0.1.38, got ${arg}`);
   return version;
 }
 
 function compare(a: string, b: string): number {
-  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  const [x, y] = [a, b].map((v) => v.split("-")[0]!.split(".").map(Number));
   for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return x![i]! - y![i]!;
   return 0;
 }
@@ -82,17 +85,46 @@ export function edit(path: string, change: (text: string) => string) {
   writeFileSync(path, after);
 }
 
+/** The crate names of the root workspace (`crates/*` and `src-tauri`). */
+export function workspaceNames(root: string): Set<string> {
+  const names = new Set<string>();
+  const read = (path: string) => {
+    const match = /^name = "([^"]+)"/m.exec(readFileSync(path, "utf8"));
+    if (match) names.add(match[1]!);
+  };
+  read(join(root, "src-tauri/Cargo.toml"));
+  for (const entry of readdirSync(join(root, "crates"), { withFileTypes: true }))
+    if (entry.isDirectory()) read(join(root, "crates", entry.name, "Cargo.toml"));
+  return names;
+}
+
+/**
+ * Fork: with no Rust toolchain, `cargo update --workspace` is replaced by this: for a
+ * version-only release it changes nothing but the workspace crates' versions.
+ */
+export function setLockVersions(lock: string, names: ReadonlySet<string>, version: string): string {
+  return lock
+    .split(/(?=\[\[package\]\]\r?\n)/)
+    .map((block) => {
+      const name = /^name = "([^"]+)"/m.exec(block)?.[1];
+      return name && names.has(name) ? block.replace(/^version = "[^"]+"/m, `version = "${version}"`) : block;
+    })
+    .join("");
+}
+
 function main() {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const version = parseVersion(process.argv[2]);
   const current = cargoVersion(readFileSync(join(root, "Cargo.toml"), "utf8"));
-  if (compare(version, current) <= 0) throw new Error(`${version} is not newer than the current ${current}`);
+  const order = compare(version, current);
+  // Fork: a local build keeps the upstream core (`0.1.57` → `0.1.57-local.1`).
+  if (order < 0 || (order === 0 && (!version.includes("-") || version === current)))
+    throw new Error(`${version} is not newer than the current ${current}`);
 
   edit(join(root, "Cargo.toml"), (text) => setCargoVersion(text, version));
   edit(join(root, "package.json"), (text) => setJsonVersion(text, version));
   edit(join(root, "src-tauri/tauri.conf.json"), (text) => setJsonVersion(text, version));
-  const cargo = spawnSync("cargo", ["update", "--workspace"], { cwd: root, stdio: "inherit" });
-  if (cargo.status !== 0) throw new Error("cargo update --workspace failed");
+  edit(join(root, "Cargo.lock"), (text) => setLockVersions(text, workspaceNames(root), version));
   console.log(`version ${current} -> ${version} (Cargo.toml, Cargo.lock, package.json, tauri.conf.json)`);
 
   const api = syncApiSnapshot(root);
