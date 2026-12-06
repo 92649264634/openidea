@@ -83,7 +83,7 @@ jobs:
             });
             const { data } = await github.rest.repos.createRelease({
               owner, repo, tag_name: tag, name: `OpenIDEA ${tag}`,
-              draft: true, prerelease: tag.includes("-"), body: notes.body,
+              draft: true, prerelease: tag.includes("-") && !tag.includes("-local."), body: notes.body,
             });
             core.setOutput("id", data.id);
 
